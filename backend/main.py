@@ -31,6 +31,7 @@ from app.routes.products import router as products_router  # noqa: E402
 from app.routes.shelves import router as shelves_router  # noqa: E402
 from app.scheduler import start_scheduler  # noqa: E402
 from app.scraper import sync_due_stores  # noqa: E402
+from app.seed import seed_stores, seed_watchlist  # noqa: E402
 
 setup_logging()
 log = get_logger(__name__)
@@ -255,6 +256,12 @@ async def lifespan(_app: FastAPI):
     refresh_stats()
     log.info("startup: seeding shelves")
     _seed_shelves()
+    log.info("startup: seeding stores and watchlist")
+    try:
+        seed_stores()
+        seed_watchlist()
+    except Exception:
+        log.exception("startup seed failed")
     log.info("startup: starting scheduler")
     start_scheduler(sync_due_stores)
     log.info("startup: ready")

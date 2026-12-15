@@ -172,7 +172,11 @@ def _seed_for_notify(session: Session, target_price: float | None = None):
     )
 
     watchlist_item = WatchlistItem(
-        game_id=product.game_id, target_price=target_price, active=True
+        game_id=product.game_id,
+        target_price=target_price,
+        active=True,
+        notify_back_in_stock=True,
+        notify_target_reached=True,
     )
     session.add(watchlist_item)
     session.commit()

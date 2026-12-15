@@ -4,12 +4,13 @@ Chosen over the authenticated `wc/v3` REST API because the Store API needs no
 API keys — same trade as Shopify's `products.json`.
 """
 
-import asyncio
 import html
 
 import httpx
 
+from . import robots as robots_mod
 from .base import StoreAdapter, store_cfg
+from .robots import PathDisallowed
 
 API = "/wp-json/wc/store/v1"
 PER_PAGE = 100
@@ -87,13 +88,15 @@ class WooCommerceAdapter(StoreAdapter):
     async def fetch_products(self) -> list[dict]:
         base = self.store.base_url.rstrip("/")
         timeout = store_cfg(self.store, "timeout_sec")
-        delay = store_cfg(self.store, "request_delay_sec")
 
         results: list[dict] = []
         async with httpx.AsyncClient(
             timeout=timeout, headers={"User-Agent": USER_AGENT}
         ) as client:
-            category_id = await self._resolve_category(client, base)
+            rules, gap = await _guard(client, self.store, base)
+            if not rules.allowed(f"{API}/products"):
+                return []
+            category_id = await self._resolve_category(client, base, rules, gap)
 
             page = 1
             while True:
@@ -106,7 +109,12 @@ class WooCommerceAdapter(StoreAdapter):
                 }
                 if category_id is not None:
                     params["category"] = category_id
-                r = await client.get(f"{base}{API}/products", params=params)
+                url = f"{base}{API}/products"
+                try:
+                    await robots_mod.before_request(url, rules, gap)
+                except PathDisallowed:
+                    break
+                r = await client.get(url, params=params)
                 r.raise_for_status()
                 batch = r.json()
                 if not batch:
@@ -119,8 +127,6 @@ class WooCommerceAdapter(StoreAdapter):
                 if len(batch) < PER_PAGE or (total_pages and page >= total_pages):
                     break
                 page += 1
-                if delay:
-                    await asyncio.sleep(delay)
 
         return results
 
@@ -132,13 +138,19 @@ class WooCommerceAdapter(StoreAdapter):
         async with httpx.AsyncClient(
             timeout=timeout, headers={"User-Agent": USER_AGENT}
         ) as client:
-            r = await client.get(f"{base}{API}/products/{product.external_id}")
+            rules, gap = await _guard(client, self.store, base)
+            url = f"{base}{API}/products/{product.external_id}"
+            try:
+                await robots_mod.before_request(url, rules, gap)
+            except PathDisallowed:
+                return None
+            r = await client.get(url)
             r.raise_for_status()
             images = r.json().get("images") or []
         return images[0].get("src") if images else None
 
     async def _resolve_category(
-        self, client: httpx.AsyncClient, base: str
+        self, client: httpx.AsyncClient, base: str, rules, gap: float
     ) -> int | None:
         """Category slug to term id, since the products route filters by id."""
         slug = category_slug(self.collection_path)
@@ -147,10 +159,12 @@ class WooCommerceAdapter(StoreAdapter):
 
         page = 1
         while True:
-            r = await client.get(
-                f"{base}{API}/products/categories",
-                params={"per_page": PER_PAGE, "page": page},
-            )
+            url = f"{base}{API}/products/categories"
+            try:
+                await robots_mod.before_request(url, rules, gap)
+            except PathDisallowed:
+                break
+            r = await client.get(url, params={"per_page": PER_PAGE, "page": page})
             r.raise_for_status()
             batch = r.json()
             if not batch:
@@ -163,3 +177,11 @@ class WooCommerceAdapter(StoreAdapter):
             page += 1
 
         raise ValueError(f"category not found on store: {slug}")
+
+
+async def _guard(client, store, base: str):
+    rules = await robots_mod.load_robots(client, base)
+    gap = robots_mod.effective_gap(
+        store_cfg(store, "request_delay_sec"), rules.crawl_delay() or 0
+    )
+    return rules, gap

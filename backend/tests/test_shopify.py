@@ -228,10 +228,10 @@ def test_blocks_grow_up_to_a_cap_and_success_resets_them():
     assert [m.rsplit(" ", 1)[1] for m in messages] == [
         "1h",
         "2h",
-        "4h",
-        "8h",
-        "12h",
-        "12h",
+        "3h",
+        "3h",
+        "3h",
+        "3h",
     ]
     gate.clear("a")
     assert str(gate.block("a")).endswith("1h")

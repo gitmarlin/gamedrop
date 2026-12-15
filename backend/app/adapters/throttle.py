@@ -7,8 +7,9 @@ import httpx
 
 MAX_WAIT_SEC = 900
 FIRST_BLOCK_SEC = 3600
-#: Below the default sync interval, so a block can't swallow every scheduled sync.
-MAX_BLOCK_SEC = 12 * 3600
+#: Under the 4h schedule, so a block expires before the next sync instead of
+#: swallowing every run. 1h, then 2h, then this cap.
+MAX_BLOCK_SEC = 3 * 3600
 RATE_LIMITED_PREFIX = "rate limited by shop"
 
 

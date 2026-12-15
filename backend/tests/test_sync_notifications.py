@@ -125,6 +125,11 @@ def test_sync_price_drop_writes_notification_log(watched_store):
 
 
 def test_sync_back_in_stock_writes_notification_log(watched_store):
+    with Session(watched_store) as session:
+        item = session.exec(select(WatchlistItem)).one()
+        item.notify_back_in_stock = True
+        session.add(item)
+        session.commit()
     _run_sync(watched_store, _payload(500.0, available=False))
     _run_sync(watched_store, _payload(500.0, available=True))
 

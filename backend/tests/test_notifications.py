@@ -27,7 +27,14 @@ def _snap(product_id: int, price: float, available: bool = True) -> PriceSnapsho
 
 
 def _watch(game_id: int, target_price: float | None = None) -> WatchlistItem:
-    return WatchlistItem(game_id=game_id, target_price=target_price, active=True)
+    # These tests opt into the alerts that are off on a newly created watch.
+    return WatchlistItem(
+        game_id=game_id,
+        target_price=target_price,
+        active=True,
+        notify_back_in_stock=True,
+        notify_target_reached=True,
+    )
 
 
 # --- price drop ---

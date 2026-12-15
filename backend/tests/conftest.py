@@ -48,6 +48,27 @@ def patch_db_engine(test_engine):
 
 
 @pytest.fixture(autouse=True)
+def permissive_robots(monkeypatch):
+    """Catalog tests don't fetch robots.txt or wait out the per-host gap.
+
+    The rules themselves are covered in test_robots.py, which puts the real
+    loader and pacer back.
+    """
+    from app.adapters import robots as robots_mod
+
+    async def _load(client, base_url, user_agent=None):
+        return robots_mod.ALLOW_ALL
+
+    async def _pace(host, gap):
+        return None
+
+    monkeypatch.setattr(robots_mod, "load_robots", _load)
+    monkeypatch.setattr(robots_mod, "pace", _pace)
+    monkeypatch.setenv("WATCHLIST_PATH", "/tmp/gamedrop-no-such-watchlist.yaml")
+    monkeypatch.setenv("STORES_PATH", "/tmp/gamedrop-no-such-stores.yaml")
+
+
+@pytest.fixture(autouse=True)
 def block_ntfy_network():
     """Stop NtfyChannel from making real HTTP calls to ntfy.sh during tests.
 

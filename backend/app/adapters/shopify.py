@@ -1,11 +1,12 @@
-import asyncio
 from datetime import datetime
 
 import httpx
 
 from ..config import get_setting, set_setting
 from ..logger import get_logger
+from . import robots as robots_mod
 from .base import DEFAULTS, StoreAdapter, store_cfg
+from .robots import PathDisallowed
 from .throttle import MAX_WAIT_SEC, RequestGate, retry_after
 
 log = get_logger(__name__)
@@ -40,12 +41,25 @@ def rate_limit_retries(store) -> int:
     return retries if 0 <= retries <= MAX_RETRIES else default
 
 
-async def _get(client: httpx.AsyncClient, url: str, retries: int) -> httpx.Response:
-    """GET at the shared pace; a shop that keeps refusing is left alone for a while."""
+class ShopifyBlocked(Exception):
+    """HTTP 430: a security block. Retrying the same URL only makes it worse."""
+
+
+async def _get(
+    client: httpx.AsyncClient, url: str, retries: int, gap: float | None = None
+) -> httpx.Response:
+    """GET at the shared pace; a shop that keeps refusing is left alone for a while.
+
+    430 is not a 429: the request stops instead of backing off and trying again.
+    """
     shop = httpx.URL(url).host
+    gap = request_gap() if gap is None else gap
     for attempt in range(retries + 1):
-        await _gate.wait(shop, request_gap())
+        await _gate.wait(shop, gap)
         r = await client.get(url, headers=HEADERS)
+        if r.status_code == 430:
+            log.warning("shopify 430 security block, stopping: %s", url)
+            raise ShopifyBlocked(f"shopify security block (430) for {shop}")
         if r.status_code != 429:
             r.raise_for_status()
             _gate.clear(shop)
@@ -106,8 +120,9 @@ class ShopifyAdapter(StoreAdapter):
             "title": "Shopify has rate limited a sync",
             "since": since,
             "tips": [
-                f"Sync every {DEFAULTS['sync_interval_hours']}h or longer. Shorter "
-                "intervals make refusals more likely.",
+                "Preconfigured stores sync every 4h. Shopify often refuses a shop "
+                "checked that often. If this one answers 429, open it and raise "
+                "Sync interval (12h or 24h) so the next run waits longer.",
                 f"Keep retries at {DEFAULTS['rate_limit_retries']}. Go up to "
                 f"{MAX_RETRIES} only for shops that matter most: retries make a sync "
                 "wait longer, but won't lift a block.",
@@ -127,16 +142,31 @@ class ShopifyAdapter(StoreAdapter):
         retries = rate_limit_retries(self.store)
 
         async with httpx.AsyncClient(timeout=timeout) as client:
+            rules = await robots_mod.load_robots(client, base)
+            page_path = f"{collection}/products.json"
+            if not rules.allowed(page_path):
+                log.warning(
+                    "robots.txt disallows %s",
+                    page_path,
+                    extra={"store_id": self.store.id},
+                )
+                return []
+            gap = robots_mod.effective_gap(
+                request_gap(), delay, rules.crawl_delay() or 0
+            )
             while True:
                 url = f"{base}{collection}/products.json?limit=250&page={page}"
-                r = await _get(client, url, retries)
+                try:
+                    await robots_mod.before_request(url, rules, 0)
+                except PathDisallowed:
+                    log.warning("robots.txt disallows %s", url)
+                    break
+                r = await _get(client, url, retries, gap)
                 products = r.json().get("products", [])
                 if not products:
                     break
                 results.extend(parse_products(base, products))
                 page += 1
-                if delay:
-                    await asyncio.sleep(delay)
 
         return results
 
@@ -148,7 +178,15 @@ class ShopifyAdapter(StoreAdapter):
         timeout = store_cfg(self.store, "timeout_sec")
         url = f"{base}/products/{product.handle}.json"
         async with httpx.AsyncClient(timeout=timeout) as client:
-            r = await _get(client, url, rate_limit_retries(self.store))
+            rules = await robots_mod.load_robots(client, base)
+            if not rules.allowed(f"/products/{product.handle}.json"):
+                return None
+            gap = robots_mod.effective_gap(
+                request_gap(),
+                store_cfg(self.store, "request_delay_sec"),
+                rules.crawl_delay() or 0,
+            )
+            r = await _get(client, url, rate_limit_retries(self.store), gap)
             data = r.json().get("product", {})
         images = data.get("images", [])
         return images[0]["src"] if images else None

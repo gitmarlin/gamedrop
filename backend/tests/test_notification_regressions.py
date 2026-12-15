@@ -206,8 +206,8 @@ def test_price_drop_uses_per_variant_old_price(session: Session):
     session.add(snap_b_old)
     session.commit()
 
-    # Variant A drops to 450
-    snap_a_new = _snap(product.id, 450.0, recorded_at=t1, variant_id="va")
+    # Variant A drops to 400 (20% — under 15% is no longer an alert)
+    snap_a_new = _snap(product.id, 400.0, recorded_at=t1, variant_id="va")
     session.add(snap_a_new)
     session.flush()
 
@@ -237,16 +237,16 @@ def test_variant_b_does_not_compare_against_variant_a_snapshot(
     session.add(snap_b_old)
     session.commit()
 
-    # Variant A flushes at 450 first (simulates first loop iteration)
+    # Variant A flushes at 400 first (simulates first loop iteration)
     snap_a_new = _snap(
-        product.id, 450.0, recorded_at=datetime.utcnow(), variant_id="va"
+        product.id, 400.0, recorded_at=datetime.utcnow(), variant_id="va"
     )
     session.add(snap_a_new)
     session.flush()
 
-    # Variant B now processes: its last own snapshot is 300, new price is 280
+    # Variant B now processes: its last own snapshot is 300, new price is 240
     snap_b_new = _snap(
-        product.id, 280.0, recorded_at=datetime.utcnow(), variant_id="vb"
+        product.id, 240.0, recorded_at=datetime.utcnow(), variant_id="vb"
     )
     session.add(snap_b_new)
     session.flush()
@@ -256,7 +256,7 @@ def test_variant_b_does_not_compare_against_variant_a_snapshot(
         _check_watchlist(session, product, snap_b_old, snap_b_new)
         mock_drop.assert_called_once()
         called_old_price = mock_drop.call_args[0][1]
-        # Must be 300 (variant B's own old price), not 450 (variant A's)
+        # Must be 300 (variant B's own old price), not 400 (variant A's)
         assert called_old_price == 300.0, (
             f"cross-contaminated: used old_price {called_old_price} "
             f"from variant A instead of variant B's 300"

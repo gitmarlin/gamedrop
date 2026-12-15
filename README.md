@@ -221,7 +221,7 @@ Per-store settings (editable in the UI under each store row):
 |---|---|---|
 | Timeout | 30s | HTTP request timeout per page |
 | Delay between pages | 1s | Sleep between paginated requests |
-| Sync interval | 6h | How often APScheduler re-syncs |
+| Sync interval | 4h | How often each store is re-synced. Raise it per store if a shop refuses. |
 
 ### Non-Shopify stores
 

@@ -53,10 +53,10 @@
 		opencart: 'OpenCart',
 		json_api: 'JSON API'
 	};
-	const DEFAULT_SYNC_HOURS = 24;
+	const DEFAULT_SYNC_HOURS = 4;
 	const DEFAULT_SCRAPE_CONFIG = {
 		timeout_sec: 30,
-		request_delay_sec: 1,
+		request_delay_sec: 2,
 		sync_interval_hours: DEFAULT_SYNC_HOURS
 	};
 	const DEFAULT_RATE_LIMIT_RETRIES = 2;

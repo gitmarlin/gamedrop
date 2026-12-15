@@ -4,14 +4,15 @@ Wix has no keyless catalog API, but gallery pages embed their products as JSON
 and `?page=N` renders the first N pages at once — two requests read a gallery.
 """
 
-import asyncio
 import json
 import math
 import re
 
 import httpx
 
+from . import robots as robots_mod
 from .base import StoreAdapter, store_cfg
+from .robots import PathDisallowed
 from .woocommerce import USER_AGENT
 
 _WARMUP_RE = re.compile(
@@ -88,21 +89,24 @@ class WixAdapter(StoreAdapter):
         base = self.store.base_url.rstrip("/")
         url = f"{base}{self.collection_path.rstrip('/')}"
         timeout = store_cfg(self.store, "timeout_sec")
-        delay = store_cfg(self.store, "request_delay_sec")
 
         async with httpx.AsyncClient(
             timeout=timeout,
             follow_redirects=True,
             headers={"User-Agent": USER_AGENT},
         ) as client:
-            gallery = await self._gallery(client, url, None)
+            rules = await robots_mod.load_robots(client, base)
+            if not rules.allowed(self.collection_path or "/"):
+                return []
+            gap = robots_mod.effective_gap(
+                store_cfg(self.store, "request_delay_sec"), rules.crawl_delay() or 0
+            )
+            gallery = await self._gallery(client, url, None, rules, gap)
             rendered = gallery["list"]
             total = int(gallery.get("totalCount") or 0)
             if rendered and len(rendered) < total:
-                if delay:
-                    await asyncio.sleep(delay)
                 pages = math.ceil(total / len(rendered))
-                rendered = (await self._gallery(client, url, pages))["list"]
+                rendered = (await self._gallery(client, url, pages, rules, gap))["list"]
 
         results: dict[str, dict] = {}
         for raw in rendered:
@@ -112,8 +116,12 @@ class WixAdapter(StoreAdapter):
         return list(results.values())
 
     async def _gallery(
-        self, client: httpx.AsyncClient, url: str, pages: int | None
+        self, client: httpx.AsyncClient, url: str, pages: int | None, rules, gap: float
     ) -> dict:
+        try:
+            await robots_mod.before_request(url, rules, gap)
+        except PathDisallowed:
+            raise ValueError(f"robots.txt disallows {self.collection_path}") from None
         r = await client.get(url, params={"page": pages} if pages else None)
         r.raise_for_status()
         gallery = find_gallery(r.text)

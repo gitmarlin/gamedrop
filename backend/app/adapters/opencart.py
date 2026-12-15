@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from . import robots as robots_mod
 from .base import StoreAdapter, store_cfg
 from .throttle import retry_after
 from .woocommerce import USER_AGENT
@@ -165,6 +166,11 @@ class OpenCartAdapter(StoreAdapter):
             follow_redirects=True,
             headers={"User-Agent": USER_AGENT},
         ) as client:
+            rules = await robots_mod.load_robots(client, base)
+            if not rules.allowed(url.path or "/"):
+                return []
+            self._gap = robots_mod.effective_gap(self._delay, rules.crawl_delay() or 0)
+            self._rules = rules
             page = 1
             while True:
                 r, cards = await self._fetch_page(
@@ -202,6 +208,7 @@ class OpenCartAdapter(StoreAdapter):
                 await asyncio.sleep(wait)
             wait = BACKOFF_SEC * 2**attempt
             try:
+                await robots_mod.before_request(str(url), self._rules, self._gap)
                 # A slow origin gets a longer cut-off on each try.
                 r = await client.get(url, timeout=self._timeout * (attempt + 1))
             except httpx.TransportError as e:

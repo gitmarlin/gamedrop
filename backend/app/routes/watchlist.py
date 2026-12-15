@@ -19,8 +19,8 @@ class WatchlistAdd(BaseModel):
     product_id: int | None = None
     target_price: float | None = None
     notify_price_drop: bool = True
-    notify_back_in_stock: bool = True
-    notify_target_reached: bool = True
+    notify_back_in_stock: bool = False
+    notify_target_reached: bool = False
 
     @model_validator(mode="after")
     def require_a_target(self):

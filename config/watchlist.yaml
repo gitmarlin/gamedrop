@@ -1,0 +1,153 @@
+# Games to watch. Loaded once at startup: a missing game is added, an existing
+# watch is left alone (removing one here does not turn it off — do that in the
+# UI). Restart after editing.
+#
+# BGG's XML search required a token and answered 401 from this environment, so
+# ids are the BoardGameGeek id published as Wikidata property P2339. A null id
+# with a TODO was not confirmed that way — do not fill one in by guessing.
+
+alerts:
+  drop_percent: 15       # notify when the in-stock price is at least this far under the baseline
+  window_days: 30        # trailing window for the average
+  min_samples: 3         # fewer prices than this: use compare-at (MSRP), else the first price seen, else stay quiet
+  cooldown_days: 7       # same product at the same price is not announced again until this many days pass
+
+  # Environment overrides (also documented in .env.example):
+  # DROP_PERCENT, DROP_WINDOW_DAYS, DROP_MIN_SAMPLES, ALERT_COOLDOWN_DAYS
+
+games:
+  - title: Destinies
+    bgg_id: 285192
+    aliases:
+      - "Destinies Base Game"
+
+  - title: "Destinies: Myth & Folklore"
+    bgg_id: 303837
+    aliases:
+      - "Destinies Myth Folklore Expansion"
+      - "Destinies: Myth and Folklore"
+
+  - title: "Destinies: Sea of Sand"
+    bgg_id: 303836
+    aliases:
+      - "Destinies Sea of Sand Expansion"
+
+  # TODO: no Wikidata BoardGameGeek id. Confirm on BGG before filling bgg_id.
+  - title: "Destinies: Bound by Fate"
+    bgg_id:
+
+  # TODO: not confirmed as its own BGG product. A separate deluxe storage box
+  # was not found via Wikidata. Accessory listings (metal tokens, player mats)
+  # are different products — link those by hand if you want them watched.
+  - title: "Destinies: Deluxe Storage Box"
+    bgg_id:
+
+  # TODO: Wikidata's "Arkham Horror: The Card Game" id 205637 is the 2016 core,
+  # not the Revised Core Set. Campaign and investigator boxes below are the
+  # current big-box line; their BGG ids were not confirmed either.
+  - title: "Arkham Horror: The Card Game Revised Core Set"
+    bgg_id:
+    aliases:
+      - "Arkham Horror LCG Revised Core Set"
+      - "Arkham Horror: The Card Game – Revised Core Set"
+
+  - title: "Arkham Horror: The Card Game – The Dunwich Legacy Campaign Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Dunwich Legacy Investigator Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Path to Carcosa Campaign Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Path to Carcosa Investigator Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Forgotten Age Campaign Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Forgotten Age Investigator Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Circle Undone Campaign Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Circle Undone Investigator Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Dream-Eaters Campaign Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Dream-Eaters Investigator Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Innsmouth Conspiracy Campaign Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Innsmouth Conspiracy Investigator Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – Edge of the Earth Campaign Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – Edge of the Earth Investigator Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Scarlet Keys Campaign Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Scarlet Keys Investigator Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Feast of Hemlock Vale Campaign Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Feast of Hemlock Vale Investigator Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Drowned City Campaign Expansion"
+    bgg_id:
+  - title: "Arkham Horror: The Card Game – The Drowned City Investigator Expansion"
+    bgg_id:
+    aliases:
+      - "Arkham Horror Lcg The Drowned City Investigator Expansion"
+
+  # TODO: 174430 is the 2017 edition, not this one. Leave bgg_id empty until
+  # a BGG search with a token confirms the second edition.
+  - title: "Gloomhaven: Second Edition"
+    bgg_id:
+    aliases:
+      - "Gloomhaven Second Edition"
+      - "Gloomhaven 2nd Edition"
+
+  - title: Concordia
+    bgg_id: 124361
+
+  - title: "Cyclades: Legendary Edition"
+    bgg_id: 380619
+    aliases:
+      - "Cyclades Legendary Edition"
+
+  # TODO: no Wikidata BoardGameGeek id for Heavenfall.
+  - title: "Massive Darkness 2: Heavenfall"
+    bgg_id:
+    aliases:
+      - "Massive Darkness 2 Heavenfall"
+
+  - title: "7 Wonders Duel"
+    bgg_id: 173346
+    aliases:
+      - "7 Wonders: Duel"
+
+  - title: "Gloomhaven: Jaws of the Lion"
+    bgg_id: 291457
+    aliases:
+      - "Jaws of the Lion"
+
+  # TODO: 263918 is Cartographers (the base game), not Heroes.
+  - title: "Cartographers Heroes"
+    bgg_id:
+    aliases:
+      - "Cartographers: Heroes"
+      - "Cartographers Heroes Map Pack"
+
+  # Wikidata's 2007 Jamaica. A later printing may be a different BGG id —
+  # confirm if the shop listing is a new edition.
+  - title: Jamaica
+    bgg_id: 28023
+
+  # TODO: no Wikidata BoardGameGeek id for this expansion (base Quacks is 244521).
+  - title: "Quacks of Quedlinburg: The Herb Witches"
+    bgg_id:
+    aliases:
+      - "The Quacks of Quedlinburg: The Herb Witches"
+      - "Quacks of Quedlinburg The Herb Witches"
+
+  # Wikidata labels this "Carcassonne: Expansion 1 – Inns & Cathedrals".
+  - title: "Carcassonne: Inns & Cathedrals"
+    bgg_id: 2993
+    aliases:
+      - "Carcassonne Inns & Cathedrals"
+      - "Carcassonne: Expansion 1 – Inns & Cathedrals"

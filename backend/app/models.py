@@ -14,7 +14,7 @@ class Store(SQLModel, table=True):
     color: str | None = None
     # JSON: timeout_sec, request_delay_sec, sync_interval_hours, rate_limit_retries
     scrape_config: str = (
-        '{"timeout_sec":30,"request_delay_sec":1,"sync_interval_hours":24}'
+        '{"timeout_sec":30,"request_delay_sec":2,"sync_interval_hours":4}'
     )
     created_at: datetime = Field(default_factory=datetime.utcnow)
     last_synced_at: datetime | None = None
@@ -139,8 +139,8 @@ class WatchlistItem(SQLModel, table=True):
     target_price: float | None = None
     active: bool = True
     notify_price_drop: bool = True
-    notify_back_in_stock: bool = True
-    notify_target_reached: bool = True
+    notify_back_in_stock: bool = False
+    notify_target_reached: bool = False
     notify_price_increase: bool = True
     notify_out_of_stock: bool = True
     created_at: datetime = Field(default_factory=datetime.utcnow)

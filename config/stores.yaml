@@ -1,0 +1,105 @@
+# US shops inserted on first startup. An id that already exists is left alone,
+# so a sync interval you change in the UI is not put back on the next restart.
+# SYNC_INTERVAL_HOURS in the environment is the default when a store omits one.
+#
+# Dropped candidates, and why:
+# - Miniature Market: Shopware, not Shopify. /products.json is 404. No public
+#   JSON catalog was found. robots.txt sets Crawl-delay: 10 for User-agent: *.
+# - CoolStuffInc: the site answered with an outage page. /products.json is HTML,
+#   not prices.
+# - Cardhaus: BigCommerce. /products.json is 404, /search.php is disallowed,
+#   and the storefront did not expose the search API used below.
+# - Noble Knight: User-agent: * disallows /Search, /Catalog, /Full-Inventory,
+#   and /NewArrivals, so there is no allowed bulk catalog.
+# - Atomic Empire: /products.json is 404. No JSON price feed was verified.
+# - Funagain: Shopify answers, but /products.json and the board-games collection
+#   returned no products.
+# - Black Oak Games: Shopify, but the catalog is dice and puzzles.
+# - mistymountain.com: Shopify, but the products are climbing gear.
+# - Your Move Games: Shopify accessories and miniatures, no board-game collection.
+# - HobbyTown, Game-O-Rama, Coliseum of Comics: a bot check (HTTP 403) blocked
+#   verification.
+# - Amazon and Walmart: out of scope. Their terms forbid this kind of scraping.
+# - Canadian shops (BoardGameBliss, 401 Games, Meeple Mart, and similar) are
+#   not included. These stores ship from the US.
+
+stores:
+  - id: tabletop-merchant
+    name: Tabletop Merchant
+    type: shopify
+    base_url: https://www.tabletopmerchant.com
+    paths:
+      - path: /collections/board-games
+        label: Board games
+    scrape_config:
+      timeout_sec: 30
+      request_delay_sec: 2
+      sync_interval_hours: 4
+
+  - id: game-steward
+    name: The Game Steward
+    type: shopify
+    base_url: https://www.gamesteward.com
+    paths:
+      - path: /collections/all-available-games
+        label: Available games
+    scrape_config:
+      timeout_sec: 30
+      request_delay_sec: 2
+      sync_interval_hours: 4
+
+  - id: gamers-guild-az
+    name: Gamers Guild AZ
+    type: shopify
+    base_url: https://www.gamersguildaz.com
+    paths:
+      - path: /collections/board-games
+        label: Board games
+    scrape_config:
+      timeout_sec: 30
+      request_delay_sec: 2
+      sync_interval_hours: 4
+
+  - id: flipside-gaming
+    name: FlipSide Gaming
+    type: shopify
+    base_url: https://www.flipsidegaming.com
+    paths:
+      - path: /collections/board-games
+        label: Board games
+    scrape_config:
+      timeout_sec: 30
+      request_delay_sec: 2
+      sync_interval_hours: 4
+
+  - id: game-kastle
+    name: Game Kastle
+    type: shopify
+    base_url: https://www.gamekastle.com
+    paths:
+      - path: /collections/board-games
+        label: Board and card games
+    scrape_config:
+      timeout_sec: 30
+      request_delay_sec: 2
+      sync_interval_hours: 4
+
+  # BigCommerce shop. Its own search page is disallowed by robots.txt; the
+  # public StorePass search API is what the storefront uses. Crawl-delay: 10
+  # is published for the automated-client group, not for User-agent: *, so the
+  # 10s gap is set here on purpose.
+  - id: gamenerdz
+    name: GameNerdz
+    type: storepass
+    base_url: https://www.gamenerdz.com
+    paths:
+      - path: /
+        label: Board games
+    scrape_config:
+      timeout_sec: 30
+      request_delay_sec: 10
+      sync_interval_hours: 4
+      storepass:
+        store_id: OvpVz0pNlL
+        product_line: Board Games
+        endpoint: https://store.storepass.co/saas/search

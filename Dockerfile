@@ -22,6 +22,7 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 
 COPY backend/ ./
+COPY config /config
 COPY --from=frontend-builder /frontend/build ./static
 
 EXPOSE 8000

@@ -46,6 +46,7 @@ DEFAULT_COLLECTION_PATHS = {
     "wix": "/shop",
     "opencart": "/board-games",
     "json_api": "/",
+    "storepass": "/",
 }
 
 

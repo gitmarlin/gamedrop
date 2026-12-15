@@ -11,9 +11,16 @@ from .adapters.base import DEFAULTS, store_cfg
 from .adapters.json_api import JsonApiAdapter
 from .adapters.opencart import OpenCartAdapter
 from .adapters.shopify import ShopifyAdapter
+from .adapters.storepass import StorePassAdapter
 from .adapters.throttle import RATE_LIMITED_PREFIX, ShopRateLimited
 from .adapters.wix import WixAdapter
 from .adapters.woocommerce import WooCommerceAdapter
+from .alerts import (
+    alert_settings,
+    baseline_price,
+    cooldown_elapsed,
+    is_significant_drop,
+)
 from .logger import get_logger
 from .models import (
     Game,
@@ -32,6 +39,7 @@ from .notifier import (
     notify_price_increase,
     notify_target_reached,
 )
+from .seed import match_seeded_game
 from .snapshots import effective, ignore_pre_stock
 
 log = get_logger(__name__)
@@ -43,6 +51,7 @@ ADAPTERS = {
     "wix": WixAdapter,
     "opencart": OpenCartAdapter,
     "json_api": JsonApiAdapter,
+    "storepass": StorePassAdapter,
 }
 
 
@@ -74,6 +83,95 @@ def _remember(session: Session, state: WatchListingState, price: float | None) -
 
 def _within_target(item: WatchlistItem, price: float) -> bool:
     return item.target_price is None or price <= item.target_price
+
+
+def _drop_baseline(
+    session: Session,
+    product: Product,
+    old_snap: PriceSnapshot | None,
+    new_snap: PriceSnapshot,
+    settings: dict,
+) -> float | None:
+    """Trailing average, or the thin-history fallback. None means stay quiet."""
+    variant = new_snap.variant_id
+    query = select(PriceSnapshot).where(
+        PriceSnapshot.product_id == product.id,
+        PriceSnapshot.ignored == False,  # noqa: E712
+    )
+    if new_snap.id is not None:
+        query = query.where(PriceSnapshot.id != new_snap.id)
+    if variant is not None:
+        query = query.where(PriceSnapshot.variant_id == variant)
+    rows = list(session.exec(query).all())
+    unseen = old_snap is not None and all(row.id != old_snap.id for row in rows)
+    same_variant = variant is None or (
+        old_snap is not None and old_snap.variant_id == variant
+    )
+    if unseen and old_snap is not None and not old_snap.ignored and same_variant:
+        rows.append(old_snap)
+    at = new_snap.recorded_at or datetime.utcnow()
+    samples = [
+        (row.recorded_at or at, row.price)
+        for row in rows
+        if row.price is not None
+    ]
+    return baseline_price(
+        samples,
+        at=at,
+        window_days=settings["window_days"],
+        min_samples=settings["min_samples"],
+        compare_at=new_snap.compare_at_price,
+    )
+
+
+def _realert_same_price(
+    session: Session,
+    product: Product,
+    snap: PriceSnapshot,
+    pending: list[PendingNotification],
+) -> None:
+    """After the quiet period, the same in-stock price can be announced again."""
+    if not snap.available or snap.preorder:
+        return
+    item = session.exec(
+        select(WatchlistItem).where(
+            WatchlistItem.game_id == product.game_id, WatchlistItem.active
+        )
+    ).first()
+    if item is None or not item.notify_price_drop or item.target_price is not None:
+        return
+    state = session.get(WatchListingState, (item.id, product.id))
+    if state is None or state.last_notified_price != snap.price:
+        return
+    settings = alert_settings()
+    if not cooldown_elapsed(
+        state.updated_at, now=datetime.utcnow(), days=settings["cooldown_days"]
+    ):
+        return
+    baseline = _drop_baseline(session, product, None, snap, settings)
+    if baseline is None or not is_significant_drop(
+        snap.price, baseline, settings["drop_percent"]
+    ):
+        return
+    game = session.get(Game, product.game_id)
+    pending.append(
+        (
+            notify_price_drop,
+            (
+                game.title if game else product.title,
+                baseline,
+                snap.price,
+                product.url,
+                product.store_id,
+            ),
+            {
+                "product_id": product.id,
+                "game_id": product.game_id,
+                "recorded_at": datetime.utcnow(),
+            },
+        )
+    )
+    _remember(session, state, snap.price)
 
 
 def _check_watchlist(
@@ -157,6 +255,14 @@ def _check_watchlist(
         return
 
     already_told = state.last_notified_price == new_snap.price
+    settings = alert_settings()
+    same_price_quiet = state.last_notified_price == new_snap.price and not (
+        cooldown_elapsed(
+            state.updated_at,
+            now=datetime.utcnow(),
+            days=settings["cooldown_days"],
+        )
+    )
 
     if new_snap.price > old_price:
         if (
@@ -194,19 +300,28 @@ def _check_watchlist(
                 recorded_at=ts,
             )
             _remember(session, state, new_snap.price)
-    elif new_snap.price < old_price and item.notify_price_drop and not already_told:
-        emit(
-            notify_price_drop,
-            title,
-            old_price,
-            new_snap.price,
-            product.url,
-            product.store_id,
-            product_id=product.id,
-            game_id=product.game_id,
-            recorded_at=ts,
-        )
-        _remember(session, state, new_snap.price)
+    elif (
+        new_snap.price <= old_price
+        and item.notify_price_drop
+        and not new_snap.preorder
+        and not same_price_quiet
+    ):
+        baseline = _drop_baseline(session, product, old_snap, new_snap, settings)
+        if baseline is not None and is_significant_drop(
+            new_snap.price, baseline, settings["drop_percent"]
+        ):
+            emit(
+                notify_price_drop,
+                title,
+                baseline,
+                new_snap.price,
+                product.url,
+                product.store_id,
+                product_id=product.id,
+                game_id=product.game_id,
+                recorded_at=ts,
+            )
+            _remember(session, state, new_snap.price)
 
 
 def _write_sync_result(
@@ -348,9 +463,11 @@ def _apply_products(
                     product = existing
                     updated_products += 1
                 else:
-                    game = Game(title=p["title"])
-                    session.add(game)
-                    session.flush()
+                    game = match_seeded_game(session, p["title"])
+                    if game is None:
+                        game = Game(title=p["title"])
+                        session.add(game)
+                        session.flush()
                     product = Product(
                         store_id=store.id,
                         game_id=game.id,
@@ -388,6 +505,8 @@ def _apply_products(
                         or latest.preorder != v.get("preorder", False)
                     )
 
+                    if not price_changed and latest is not None:
+                        _realert_same_price(session, product, latest, pending)
                     if price_changed:
                         snap = PriceSnapshot(
                             product_id=product.id,

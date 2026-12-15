@@ -1,14 +1,15 @@
 """Adapter for a storefront that reads its catalog from a JSON API.
 Nothing about the API is assumed; the store's `json_api` config maps it all."""
 
-import asyncio
 import json
 import re
 from urllib.parse import parse_qsl, urljoin, urlsplit
 
 import httpx
 
+from . import robots as robots_mod
 from .base import StoreAdapter, store_cfg
+from .robots import PathDisallowed
 from .woocommerce import USER_AGENT
 
 #: Safety stop for a paging setup the server doesn't honour.
@@ -244,8 +245,14 @@ def total_of(body, cfg: dict) -> int | None:
 
 
 async def fetch_page(
-    client: httpx.AsyncClient, url: str, params: dict
+    client: httpx.AsyncClient,
+    url: str,
+    params: dict,
+    rules: robots_mod.RobotsRules | None = None,
+    gap: float = 0,
 ) -> tuple[object, str]:
+    rules = rules or robots_mod.ALLOW_ALL
+    await robots_mod.before_request(url, rules, gap)
     r = await client.get(url, params=params or None)
     r.raise_for_status()
     return r.json(), str(r.url)
@@ -258,6 +265,7 @@ async def fetch_all(
     collection_path: str = "/",
     delay: float = 0,
     max_pages: int = MAX_PAGES,
+    rules: robots_mod.RobotsRules | None = None,
 ) -> tuple[list, int | None]:
     """Every raw item the listing pages through, and the API's total if it gives one."""
     url = endpoint_url(cfg, base_url)
@@ -268,12 +276,19 @@ async def fetch_all(
     fetched = 0
     first_len = None
 
+    rules = rules or robots_mod.ALLOW_ALL
+    gap = robots_mod.effective_gap(delay, rules.crawl_delay() or 0)
     for index in range(max_pages):
-        if index and delay:
-            await asyncio.sleep(delay)
-        body, _ = await fetch_page(
-            client, url, {**fixed, **page_params(cfg, index, fetched)}
-        )
+        try:
+            body, _ = await fetch_page(
+                client,
+                url,
+                {**fixed, **page_params(cfg, index, fetched)},
+                rules,
+                gap,
+            )
+        except PathDisallowed:
+            break
         items = items_of(body, cfg)
         fetched += len(items)
         total = total_of(body, cfg) if total is None else total
@@ -307,12 +322,14 @@ class JsonApiAdapter(StoreAdapter):
             follow_redirects=True,
             headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
         ) as client:
+            rules = await robots_mod.load_robots(client, base)
             raw, _ = await fetch_all(
                 client,
                 cfg,
                 base,
                 self.collection_path,
                 delay=store_cfg(self.store, "request_delay_sec"),
+                rules=rules,
             )
         results: dict[str, dict] = {}
         for item in raw:
